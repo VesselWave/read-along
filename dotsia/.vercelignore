@@ -1,0 +1,9 @@
+output/dotsia-part-1-cbr.mp3
+source.pdf
+ocr-pages/
+dotsia.txt
+prepare_text.py
+test_make_read_along.py
+.git/
+.vercel/
+.progress.md
