@@ -239,6 +239,21 @@ def aligned_book_cues(caption_cues: list[dict[str, object]]) -> list[dict[str, o
     return merged
 
 
+def active_cue_index(cues: list[dict[str, object]], time: float) -> int:
+    """Return the cue containing time, or -1 during unspoken gaps."""
+    index = bisect.bisect_right([float(cue["start"]) for cue in cues], time) - 1
+    if index < 0 or time >= float(cues[index]["end"]):
+        return -1
+    return index
+
+
+def chapter_menu_options(chapters: list[tuple[float, str]]) -> str:
+    return "".join(
+        f'<button type="button" data-start="{int(start) if start.is_integer() else start}">{html.escape(title)}</button>'
+        for start, title in chapters
+    )
+
+
 def write_reader(cues: list[dict[str, object]]) -> None:
     groups: list[str] = []
     current_paragraph = None
@@ -260,10 +275,7 @@ def write_reader(cues: list[dict[str, object]]) -> None:
         [{"start": start, "title": title} for start, title in CHAPTERS],
         ensure_ascii=False,
     ).replace("</", "<\\/")
-    options = "".join(
-        f'<option value="{int(start) if start.is_integer() else start}">{html.escape(title)}</option>'
-        for start, title in CHAPTERS
-    )
+    options = chapter_menu_options(CHAPTERS)
     page = f'''<!doctype html>
 <html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{TITLE}</title><style>
@@ -272,7 +284,7 @@ def write_reader(cues: list[dict[str, object]]) -> None:
   --paper: #f2ead8;
   --ink: #282117;
   --mark: #f3c969;
-  --mark-dark: #8c6c2b;
+  --mark-dark: #c49a45;
   --panel-bg: #1c1a17f6;
   --accent: #dca326;
   --control-border: #ffffff20;
@@ -300,6 +312,7 @@ h1 {{ font-size: clamp(2.4rem, 8vw, 5rem); line-height: .95; font-weight: 500; m
 #text span:hover {{ background: #f3c96950 }}
 #text span.active {{
   background: var(--mark);
+  color: #171614;
   box-shadow: 0 0 0 0.12em var(--mark);
 }}
 #text span:focus-visible {{
@@ -439,10 +452,67 @@ h1 {{ font-size: clamp(2.4rem, 8vw, 5rem); line-height: .95; font-weight: 500; m
   gap: 0.5rem;
   min-width: 0;
 }}
-#chapters {{
-  flex-grow: 1;
-  flex-shrink: 1;
+.chapter-picker {{
+  position: relative;
+  flex: 1 1 auto;
   min-width: 0;
+}}
+.chapter-picker summary {{
+  min-height: 32px;
+  padding: 0.42rem 2rem 0.42rem 0.65rem;
+  overflow: hidden;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: #24211c;
+  color: #ebdcb9;
+  cursor: pointer;
+  list-style: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}}
+.chapter-picker summary::-webkit-details-marker {{ display: none }}
+.chapter-picker summary::after {{
+  content: '';
+  position: absolute;
+  right: 0.7rem;
+  top: 0.72rem;
+  width: 0.4rem;
+  height: 0.4rem;
+  border: solid currentColor;
+  border-width: 1px 0 0 1px;
+  transform: rotate(45deg);
+}}
+.chapter-menu {{
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 0.5rem);
+  left: 0;
+  max-height: min(50vh, 22rem);
+  overflow-y: auto;
+  padding: 0.35rem;
+  border: 1px solid var(--control-border);
+  border-radius: 8px;
+  background: #24211c;
+  box-shadow: 0 12px 32px #0008;
+}}
+.chapter-menu button {{
+  display: block;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #ebdcb9;
+  cursor: pointer;
+  font: 13px/1.3 system-ui, sans-serif;
+  text-align: left;
+}}
+.chapter-menu button:hover,
+.chapter-menu button:focus-visible,
+.chapter-menu button[aria-current="true"] {{
+  background: #dca32622;
+  color: var(--accent);
+  outline: none;
 }}
 .auto-scroll-label {{
   display: flex;
@@ -538,7 +608,10 @@ select:focus-visible {{
         <label class="auto-scroll-label">
           <input type="checkbox" id="autoscroll" checked> Автопрокрутка
         </label>
-        <select id="chapters" aria-label="Перейти до розділу">{options}</select>
+        <details class="chapter-picker" id="chapters">
+          <summary aria-label="Перейти до розділу">{html.escape(CHAPTERS[0][1])}</summary>
+          <div class="chapter-menu">{options}</div>
+        </details>
         <select class="speed" id="speed" aria-label="Швидкість відтворення">
           <option value="0.75">0.75×</option>
           <option value="1" selected>1×</option>
@@ -561,6 +634,7 @@ const skipBack=document.querySelector('#skip-back');
 const skipForward=document.querySelector('#skip-forward');
 const progressBar=document.querySelector('#progress');
 const picker=document.querySelector('#chapters');
+const pickerLabel=picker.querySelector('summary');
 const speed=document.querySelector('#speed');
 const autoscroll=document.querySelector('#autoscroll');
 const chapterLabel=document.querySelector('#chapter');
@@ -591,28 +665,35 @@ function save(force=false){{
   localStorage.setItem(storageKey,String(lastSaved))
 }}
 
-function sync(){{
+function sync(forceScroll=false){{
   const t=audio.currentTime;
   const dur=audio.duration||34926.875;
-  let lo=0,hi=cues.length-1,found=0;
+  let lo=0,hi=cues.length-1,found=-1;
   while(lo<=hi){{
     const m=(lo+hi)>>1;
     if(cues[m].start<=t){{
       found=m;lo=m+1
     }}else hi=m-1
   }}
+  if(found>=0&&t>=cues[found].end)found=-1;
   const chapter=currentChapter(t);
   chapterLabel.textContent=chapter.title;
-  picker.value=String(chapter.start);
+  pickerLabel.textContent=chapter.title;
+  picker.querySelectorAll('[data-start]').forEach(button=>button.setAttribute('aria-current',Number(button.dataset.start)===chapter.start?'true':'false'));
   position.textContent=`${{clock(t)}} / ${{clock(dur)}}`;
   if(!isDragging)progressBar.value=String((t/dur)*100);
   save();
-  if(found===active)return;
+  if(found===active){{
+    if(forceScroll&&active>=0)document.querySelector('[data-i="' + active + '"]').scrollIntoView({{block:'center',behavior:'instant'}});
+    return
+  }}
   if(active>=0)document.querySelector('[data-i="' + active + '"]').classList.remove('active');
   active=found;
+  if(active<0)return;
   const el=document.querySelector('[data-i="' + active + '"]');
   el.classList.add('active');
-  if(autoscroll.checked&&!audio.paused)el.scrollIntoView({{block:'center',behavior:'smooth'}})
+  if(forceScroll)el.scrollIntoView({{block:'center',behavior:'instant'}});
+  else if(autoscroll.checked&&!audio.paused)el.scrollIntoView({{block:'center',behavior:'smooth'}})
 }}
 
 playPause.onclick=()=>{{
@@ -654,9 +735,16 @@ audio.addEventListener('pause',()=>{{save(true)}});
 audio.addEventListener('seeked',sync);
 window.addEventListener('pagehide',()=>{{save(true)}});
 
-picker.addEventListener('change',()=>{{
-  audio.currentTime=Number(picker.value);
+picker.addEventListener('click',event=>{{
+  const button=event.target.closest('[data-start]');
+  if(!button)return;
+  audio.currentTime=Number(button.dataset.start);
+  sync(true);
+  picker.open=false;
   audio.play()
+}});
+document.addEventListener('click',event=>{{
+  if(picker.open&&!picker.contains(event.target))picker.open=false
 }});
 speed.addEventListener('change',()=>{{
   audio.playbackRate=Number(speed.value);
