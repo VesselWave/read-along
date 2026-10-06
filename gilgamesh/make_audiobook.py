@@ -17,7 +17,7 @@ ROOT = Path(__file__).parent
 SOURCE = ROOT / "gilgamesh-part-1.txt"
 OUT = ROOT / "output"
 CHUNKS = OUT / "chunks"
-REFERENCE = Path.home() / "repos/Qwen3-TTS-streaming-rekuen/reference.wav"
+REFERENCE = Path.home() / "repos/tts/qwen-clone/reference.wav"
 TRANSCRIPT = (
     "And that's influenced by pop culture. I'll give an example. When the movie "
     "Ghost came out, polls showed that more people believed in ghosts after that "
