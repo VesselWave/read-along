@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Build a clean Volsunga Saga text (chapters XIII–XX) from Wikisource.
+"""Build a clean Volsunga Saga text for a range of chapters from Wikisource.
 
 The source is the proofread Wikisource transcription of the 1888 Walter Scott
 edition, translated by Eiríkr Magnússon and William Morris.  Each chapter's
 rendered HTML is cached in source-wikisource/chNN.json; pass --fetch to
 download any that are missing.
+
+    prepare_text.py 21 31 --fetch
 """
 
 import argparse
@@ -19,8 +21,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent
 SOURCE = ROOT / "source-wikisource"
-OUTPUT = ROOT / "volsungs-chapters-13-to-20.txt"
-CHAPTERS = range(13, 21)
 API = "https://en.wikisource.org/w/api.php"
 
 # Elements whose whole subtree is page furniture rather than text.
@@ -38,6 +38,16 @@ DROP_MARK = "\x01"
 # Misprints in the transcription, checked against Project Gutenberg #1152.
 CORRECTIONS = {
     "Revin’s tale of his Brothers": "Regin’s tale of his Brothers",
+    "Ghiuki": "Giuki",
+    "Guiki": "Giuki",
+    "son of Giles": "son of Giuki",
+    "Biynhild": "Brynhild",
+    " tor an answer": " for an answer",
+    "the goad from the evil": "the good from the evil",
+    "bettter": "better",
+    "Nor ere shall that deed": "Nor e’er shall that deed",
+    # Narration, not speech: stray closing quotation mark.
+    "abide in rest and peace.”": "abide in rest and peace.",
 }
 
 
@@ -148,6 +158,15 @@ def roman_to_int(numeral: str) -> int:
     return total
 
 
+def int_to_roman(number: int) -> str:
+    numeral = ""
+    for value, symbol in [(40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]:
+        while number >= value:
+            numeral += symbol
+            number -= value
+    return numeral
+
+
 def clean(text: str) -> str:
     # Drop capital + small-caps remainder of the word: "N" "OW" -> "Now".
     text = re.sub(
@@ -176,7 +195,7 @@ def convert(number: int) -> str:
                 raise ValueError(f"chapter {number}: unexpected heading {text!r}")
             heading = match.group(1)
         elif kind == "subheading":
-            subheading = text
+            subheading = re.sub(r",$", ".", text)
         else:
             body.append(text)
     if not heading or not subheading:
@@ -202,23 +221,31 @@ def check(text: str) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("first", type=int, nargs="?", default=13, help="first chapter")
+    parser.add_argument("last", type=int, nargs="?", default=20, help="last chapter")
     parser.add_argument("--fetch", action="store_true", help="download missing chapters")
     args = parser.parse_args()
+    if not 1 <= args.first <= args.last <= 43:
+        parser.error("chapters run from 1 to 43")
+    chapters = range(args.first, args.last + 1)
+    output = ROOT / f"volsungs-chapters-{args.first}-to-{args.last}.txt"
     if args.fetch:
-        for number in CHAPTERS:
+        for number in chapters:
             fetch(number)
 
     header = (
         "THE STORY OF THE VOLSUNGS\n"
         "Translated by Eiríkr Magnússon and William Morris (1888)\n"
-        "Chapters XIII–XX"
+        f"Chapters {int_to_roman(args.first)}–{int_to_roman(args.last)}"
     )
-    body = "\n\n\n".join(convert(n) for n in CHAPTERS)
+    body = "\n\n\n".join(convert(n) for n in chapters)
     check(body)
     text = header + "\n\n\n" + body + "\n"
-    OUTPUT.write_text(text)
-    print(f"Wrote {OUTPUT} ({len(text.split()):,} words)")
+    output.write_text(text)
+    print(f"Wrote {output} ({len(text.split()):,} words)")
 
 
 if __name__ == "__main__":
