@@ -25,3 +25,37 @@ __pycache__/
 # OS and editor files
 .DS_Store
 *.swp
+
+# Copyrighted works: book text, scans, OCR, source audio/captions, and generated
+# readers stay local. Only the pipeline code for these works is published.
+# Gilgamesh (N. K. Sandars translation, 1960)
+gilgamesh/*.txt
+gilgamesh/output/
+gilgamesh/output-ocr/
+gilgamesh/output-part-2/
+gilgamesh/prepare_archive_text.py
+# Sundiata (D. T. Niane, trans. G. D. Pickett, 1965)
+sundiata/*.txt
+sundiata/*.pdf
+sundiata/prepare_text.py
+# Доця (Тамара Горіха Зерня, 2019) and its narrated recording
+dotsia/*.txt
+dotsia/*.pdf
+dotsia/ocr-pages/
+dotsia/output/
+# Дім над кручею
+dim-nad-kruchoiu/*.txt
+dim-nad-kruchoiu/*.pdf
+dim-nad-kruchoiu/*.epub
+dim-nad-kruchoiu/chapters/
+dim-nad-kruchoiu/ocr-pages/
+dim-nad-kruchoiu/output/
+dim-nad-kruchoiu/prepare_text.py
+# Popol Vuh (Goetz & Morley, 1950): renewal status unverified, kept local
+popol-vuh/*.txt
+popol-vuh/source-sacred-texts/
+# Publisher's typeset PDF edition (the Stokes text itself is public domain)
+da-derga/*.pdf
+# Design-review captures of the readers above
+.impeccable/
+*.opus
